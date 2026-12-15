@@ -1,104 +1,52 @@
-# Coachtechフリマ
+# Fleamarket
 
-COACHTECH（プログラミングスクール）の模擬課題として実装したフリマアプリです。実在の企業が開発したものではなく、学習目的でLaravelによるフルスタックのWebアプリケーション開発を一通り経験するために作成しました。
+商品を探し、注文後に自分の購入履歴を開くまでを試せる一品物のフリマです。COACHTECH の模擬課題をもとに作った学習用アプリです。実際の支払いや発送は行いません。
 
-## 機能一覧
+![商品一覧。写真、状態、価格を見比べ、販売中の品に絞り込めます](docs/catalog.jpg)
 
-- 会員登録・ログイン・ログアウト（Laravel Fortify）
-- 商品一覧表示（おすすめ／マイリスト切り替え、キーワード検索、カテゴリ絞り込み、ページネーション）
-- 商品詳細表示、いいね機能、コメント投稿
-- 商品出品（画像・カテゴリ・ブランド名・商品説明・価格などの登録）
-- 商品購入（支払い方法選択：クレジットカード／コンビニ払い、配送先住所の変更）
-- マイページ（プロフィール編集、購入した商品一覧、出品した商品一覧）
+## まず試すこと
 
-## 使用技術（実行環境）
+1. 商品名で検索し、販売中だけに絞って価格の安い順に並べます。
+2. 架空のメールアドレスで会員登録し、架空の郵便番号と住所を設定します。いいねした品はマイリストでまとめて確認できます。
+3. 詳細からコメントを投稿し、購入手続きへ進みます。配送先を変更するとプロフィールにも反映されます。
+4. コンビニ払いを選び、金額と配送先を確認してデモ注文を確定します。支払い番号は発行しません。一覧には Sold が付き、マイページには購入時の価格が残ります。
+5. 出品は写真を1枚、カテゴリ、状態、説明、価格を入力します。自分の出品は買えません。
 
-- PHP: 7.4.9
-- Laravel: 8.75
-- Nginx: 1.21.1
-- MySQL: 8.0.26
-- phpMyAdmin: 5.2.1
-- Laravel Mix（フロントエンドビルド）
-- Docker / Docker Compose
+[スマートフォンでの商品詳細](docs/product.jpg) · [注文を保存する処理](src/app/Services/PurchaseService.php) · [同時購入の検査](src/tests/mysql-purchase-race.php)
 
-> **注意（EOLについて）**: 本アプリが使用しているPHP 7.4およびLaravel 8は、いずれも公式サポート（EOL）が終了しています。本リポジトリは学習用の模擬課題成果物であり、これらのバージョンは学習当時の課題要件に合わせたものです。実運用に転用する場合はバージョンアップを推奨します。
+## はじめて起動する
 
-## ER図
+Docker Compose v2 が必要です。PHP 8.4、Laravel 13、MySQL 8.4、nginx を使います。Blade、CSS と JavaScript はそのまま配信します。
 
-![ER図](index.drawio.png)
+空の開発用環境で、[設定例](src/.env.example)をもとに `src` に Laravel のローカル環境設定を用意します。リポジトリ直下から次を実行してください。
 
-## アプリケーションURL
-
-- 開発環境：http://localhost:8081/
-- phpMyAdmin：http://localhost:8082/
-
-## 環境構築
-
-1. リポジトリをクローン
-```bash
-git clone <リポジトリのURL>
-cd <リポジトリ名>
-```
-2. Dockerコンテナのビルド
-```bash
+```sh
+export LOCAL_UID=$(id -u) LOCAL_GID=$(id -g)
 docker compose up -d --build
-```
-3. コンテナに入る
-```bash
-docker compose exec php bash
-```
-4. パッケージをインストール
-```bash
-composer install
-```
-5. 環境ファイルを設定
-```bash
-cp .env.example .env
-php artisan key:generate
-```
-※`.env.example`のDB接続情報は`docker-compose.yml`の設定（以下）に合わせてあります。DB設定を変更した場合は`.env`も合わせて修正してください
-```dotenv
-DB_CONNECTION=mysql
-DB_HOST=mysql
-DB_PORT=3306
-DB_DATABASE=laravel_db
-DB_USERNAME=laravel_user
-DB_PASSWORD=laravel_pass
-```
-※クレジットカード決済（Stripe Checkout）を利用する場合は、`.env`の`STRIPE_SECRET`にStripeのテスト用キーを設定してください（カード払いはStripeの決済画面へ遷移し、決済完了後に購入が確定します。コンビニ払いは購入ボタンで即時に確定します）
-6. シンボリックリンクの作成
-```bash
-php artisan storage:link
-```
-7. データベースのマイグレーションとシーディング
-```bash
-php artisan migrate --seed
+docker compose exec php composer install
+docker compose exec php php artisan key:generate
+docker compose exec php php artisan storage:link
+docker compose exec php php artisan migrate --seed
 ```
 
-※実際の動作確認は会員登録からお願いいたします。
+[ローカルのフリマ](http://localhost:8081/) を開きます。公開ポートはループバックに限定し、MySQL はコンテナ間だけで使います。サンプル写真は課題提供元の外部ストレージから読み込みます。出品した画像はローカルの公開ストレージに保存します。個人情報や実際の配送先は入れないでください。
 
-## テスト実行方法
+停止は `docker compose down`、再開は同じ UID と GID で `docker compose up -d`。MySQL のデータは名前付きボリュームに残ります。
 
-phpコンテナ上で実行してください
-```bash
-php artisan test
+## 注文のルール
+
+- 注文時は商品行をロックし、購入者、在庫、金額を再確認します。購入時の価格・配送先の記録と売り切れへの変更を同じトランザクションで確定します。DB でも商品ごとに注文を1件に制限します。
+- カードは Stripe のテスト用設定があるときだけ選択できます。同じ決済からの再訪は重複注文にせず、別の購入者に先を越された場合はテスト返金を試みます。自動テストでは Stripe をモックします。
+- カードの照合にはブラウザからの帰着が必要です。Webhook による自動照合、実際の収納と配送には対応していません。本番の販売には使えません。
+
+## 検査
+
+```sh
+docker compose exec php vendor/bin/phpunit
 ```
 
-GitHub Actions（`.github/workflows/test.yml`）でも、push・プルリクエストごとにPHP 7.4 + MySQL 8.0環境で同じテストを実行しています。
+通常は SQLite のメモリ DB で実行します。MySQL は空の使い捨て DB `market_test` 専用です。[CI](.github/workflows/test.yml) では同じ検査を MySQL でも実行し、続いて `php tests/mysql-purchase-race.php` で2人が同時に注文しても注文1件、拒否1件になることを検証します。デモ DB や既存データには接続しないでください。
 
-Feature配下に主要機能を検証するテストを12本用意しています（直下9本：商品一覧・出品・いいね・コメント・購入・支払い方法・カード決済（Stripeはモック）・配送先住所・プロフィール、Auth配下3本：ログイン・ログアウト・会員登録）。
+## 旧版から移行するとき
 
-## 主要ページ
-
-- 商品一覧画面（トップ画面）: /
-- 商品一覧画面（トップ画面）_マイリスト: /?tab=mylist
-- 会員登録画面: /register
-- ログイン画面: /login
-- 商品詳細画面: /item/:item_id
-- 商品購入画面: /purchase/:item_id
-- 住所変更ページ: /purchase/address/:item_id
-- 商品出品画面: /sell
-- プロフィール画面: /mypage
-- プロフィール編集画面: /mypage/profile
-- プロフィール画面_購入した商品一覧: /mypage?tab=buy
-- プロフィール画面_出品した商品一覧: /mypage?tab=sell
+新規起動の手順を既存の環境に適用しないでください。DB とアップロード画像、既存のアプリケーションキーを復元できる形で保管し、複製で移行を試します。既存のキーは再生成せず、開発用の設定例で上書きしません。注文の重複が見つかると[移行処理](src/database/migrations/2026_12_15_000000_enforce_single_purchase_per_item.php)が停止します。履歴は自動で削除・統合しません。

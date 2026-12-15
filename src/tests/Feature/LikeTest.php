@@ -23,8 +23,7 @@ class LikeTest extends TestCase
         $this->item = Item::factory()->create();
     }
 
-    /** @test */
-    public function 商品にいいねができる()
+    public function test_商品にいいねができる()
     {
         $response = $this->actingAs($this->user)
             ->post("/items/{$this->item->id}/like");
@@ -41,8 +40,7 @@ class LikeTest extends TestCase
         ]);
     }
 
-    /** @test */
-    public function いいね済みの商品のいいねを解除できる()
+    public function test_いいね済みの商品のいいねを解除できる()
     {
         // 事前にいいねを作成
         Like::factory()->create([
@@ -65,8 +63,7 @@ class LikeTest extends TestCase
         ]);
     }
 
-    /** @test */
-    public function 未認証ユーザーはいいねができない()
+    public function test_未認証ユーザーはいいねができない()
     {
         $response = $this->post("/items/{$this->item->id}/like");
 
@@ -78,8 +75,7 @@ class LikeTest extends TestCase
         ]);
     }
 
-    /** @test */
-    public function いいねした商品の状態を確認できる()
+    public function test_いいねした商品の状態を確認できる()
     {
         // いいねを作成
         Like::factory()->create([

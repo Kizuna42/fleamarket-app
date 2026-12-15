@@ -55,8 +55,7 @@ class UserProfileTest extends TestCase
         $this->purchasedItems = $items;
     }
 
-    /** @test */
-    public function プロフィールページに必要な情報が表示される()
+    public function test_プロフィールページに必要な情報が表示される()
     {
         $response = $this->actingAs($this->user)
             ->get('/mypage');
@@ -80,8 +79,7 @@ class UserProfileTest extends TestCase
         }
     }
 
-    /** @test */
-    public function プロフィール編集画面に初期値が表示される()
+    public function test_プロフィール編集画面に初期値が表示される()
     {
         $response = $this->actingAs($this->user)
             ->get('/mypage/profile');

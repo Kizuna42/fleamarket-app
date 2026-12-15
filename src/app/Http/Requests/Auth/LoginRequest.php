@@ -48,6 +48,11 @@ class LoginRequest extends FormRequest
      */
     public function authenticate(): void
     {
+        if (RateLimiter::tooManyAttempts($this->throttleKey(), 5)) {
+            event(new Lockout($this));
+            throw ValidationException::withMessages(['email' => 'しばらく待ってから再度ログインしてください。']);
+        }
+
         if (!Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
             RateLimiter::hit($this->throttleKey());
 

@@ -21,8 +21,7 @@ class PaymentMethodTest extends TestCase
         $this->item = Item::factory()->create();
     }
 
-    /** @test */
-    public function 支払い方法が即時に反映される()
+    public function test_支払い方法が即時に反映される()
     {
         $response = $this->actingAs($this->user)
             ->post(route('purchases.update-payment', $this->item), [
@@ -35,8 +34,7 @@ class PaymentMethodTest extends TestCase
             ]);
     }
 
-    /** @test */
-    public function 未認証ユーザーは支払い方法を変更できない()
+    public function test_未認証ユーザーは支払い方法を変更できない()
     {
         $response = $this->post(route('purchases.update-payment', $this->item), [
             'payment_method' => 'credit_card'
@@ -46,8 +44,7 @@ class PaymentMethodTest extends TestCase
             ->assertRedirect('/login');
     }
 
-    /** @test */
-    public function 不正な支払い方法は選択できない()
+    public function test_不正な支払い方法は選択できない()
     {
         $response = $this->actingAs($this->user)
             ->post(route('purchases.update-payment', $this->item), [

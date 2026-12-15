@@ -23,8 +23,7 @@ class CommentTest extends TestCase
         $this->item = Item::factory()->create();
     }
 
-    /** @test */
-    public function ログイン済みのユーザーはコメントを送信できる()
+    public function test_ログイン済みのユーザーはコメントを送信できる()
     {
         $response = $this->actingAs($this->user)
             ->post("/item/{$this->item->id}/comment", [
@@ -43,8 +42,7 @@ class CommentTest extends TestCase
         $this->assertEquals(1, $this->item->fresh()->comments()->count());
     }
 
-    /** @test */
-    public function ログイン前のユーザーはコメントを送信できない()
+    public function test_ログイン前のユーザーはコメントを送信できない()
     {
         $response = $this->post("/item/{$this->item->id}/comment", [
             'content' => 'テストコメント'
@@ -59,8 +57,7 @@ class CommentTest extends TestCase
         ]);
     }
 
-    /** @test */
-    public function コメントが入力されていない場合バリデーションメッセージが表示される()
+    public function test_コメントが入力されていない場合バリデーションメッセージが表示される()
     {
         $response = $this->actingAs($this->user)
             ->post("/item/{$this->item->id}/comment", [
@@ -71,8 +68,7 @@ class CommentTest extends TestCase
             ->assertJsonValidationErrors(['content']);
     }
 
-    /** @test */
-    public function コメントが255字以上の場合バリデーションメッセージが表示される()
+    public function test_コメントが255字以上の場合バリデーションメッセージが表示される()
     {
         $longComment = str_repeat('あ', 256);
 

@@ -1,62 +1,17 @@
 @extends('layouts.app')
-
-@section('head')
-<link rel="stylesheet" href="{{ asset('css/style.css') }}">
-@endsection
-
+@section('title', '会員登録')
 @section('content')
-<div class="container mt-5">
-    <div class="row justify-content-center">
-        <div class="col-md-6">
-            <h2 class="text-center mb-4">会員登録</h2>
-            <form method="POST" action="{{ route('register') }}" novalidate>
-                @csrf
-
-                <div class="mb-3">
-                    <label for="name" class="form-label">ユーザー名</label>
-                    <input id="name" type="text" class="form-control @error('name') is-invalid @enderror" name="name" value="{{ old('name') }}" required>
-                    @error('name')
-                        <span class="invalid-feedback" role="alert">
-                            <strong>{{ $message }}</strong>
-                        </span>
-                    @enderror
-                </div>
-
-                <div class="mb-3">
-                    <label for="email" class="form-label">メールアドレス</label>
-                    <input id="email" type="email" class="form-control @error('email') is-invalid @enderror" name="email" value="{{ old('email') }}" required>
-                    @error('email')
-                        <span class="invalid-feedback" role="alert">
-                            <strong>{{ $message }}</strong>
-                        </span>
-                    @enderror
-                </div>
-
-                <div class="mb-3">
-                    <label for="password" class="form-label">パスワード</label>
-                    <input id="password" type="password" class="form-control @error('password') is-invalid @enderror" name="password" required>
-                    @error('password')
-                        <span class="invalid-feedback" role="alert">
-                            <strong>{{ $message }}</strong>
-                        </span>
-                    @enderror
-                </div>
-
-                <div class="mb-3">
-                    <label for="password-confirm" class="form-label">確認用パスワード</label>
-                    <input id="password-confirm" type="password" class="form-control" name="password_confirmation" required>
-                </div>
-
-                <div class="d-grid">
-                    <button type="submit" class="btn btn-danger font-weight-bold">
-                        登録する
-                    </button>
-                </div>
-                <div class="text-center mt-3">
-                    <a href="{{ route('login') }}">ログインはこちら</a>
-                </div>
-            </form>
-        </div>
+    <div class="form-page narrow">
+        <h1>会員登録</h1>
+        <p class="note">学習用のデモです。実際の連絡先や他のサイトと同じパスワードは使わないでください。</p>
+        <form class="stack" method="post" action="{{ route('register') }}">
+            @csrf
+            <x-field name="name" label="ユーザー名" autocomplete="nickname" maxlength="255" hint="出品やコメントで公開される名前です。"/>
+            <x-field name="email" type="email" label="メールアドレス" autocomplete="email" maxlength="255"/>
+            <x-field name="password" type="password" label="パスワード" hint="8文字以上" minlength="8" autocomplete="new-password"/>
+            <x-field name="password_confirmation" type="password" label="パスワード（確認）" minlength="8" autocomplete="new-password"/>
+            <button class="primary">登録する</button>
+        </form>
+        <a class="text-link" href="{{ route('login') }}">すでに登録した方はログイン</a>
     </div>
-</div>
 @endsection

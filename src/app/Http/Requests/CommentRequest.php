@@ -2,36 +2,34 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Validation\ValidationException;
 
 class CommentRequest extends FormRequest
 {
-    /**
-     * リクエストの認可を判定
-     */
-    public function authorize(): bool
-    {
-        return auth()->check(); // ログインユーザーのみ許可
-    }
-
-    /**
-     * バリデーションルール
-     */
     public function rules(): array
     {
-        return [
-            'content' => ['required', 'string', 'max:255'],
-        ];
+        return ['content' => ['required', 'string', 'max:255']];
     }
 
-    /**
-     * バリデーションメッセージ
-     */
     public function messages(): array
     {
         return [
             'content.required' => 'コメントを入力してください',
+            'content.string' => 'コメントを文字列で入力してください',
             'content.max' => 'コメントは255文字以内で入力してください',
         ];
+    }
+
+    protected function failedValidation(Validator $validator): void
+    {
+        if ($this->input('screen') === 'item' && !$this->expectsJson()) {
+            throw (new ValidationException($validator))
+                ->redirectTo(route('items.show', $this->route('item')).'#comments');
+        }
+
+        throw new HttpResponseException(response()->json(['errors' => $validator->errors()], 422));
     }
 }

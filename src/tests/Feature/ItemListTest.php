@@ -63,8 +63,7 @@ class ItemListTest extends TestCase
         ]);
     }
 
-    /** @test */
-    public function 全ての商品が表示される()
+    public function test_全ての商品が表示される()
     {
         $response = $this->get('/');
 
@@ -74,8 +73,7 @@ class ItemListTest extends TestCase
         $response->assertSee('いいねした商品');
     }
 
-    /** @test */
-    public function 購入済み商品にはSoldと表示される()
+    public function test_購入済み商品にはSoldと表示される()
     {
         $response = $this->get('/');
 
@@ -83,8 +81,7 @@ class ItemListTest extends TestCase
         $response->assertSee('Sold');
     }
 
-    /** @test */
-    public function ログイン時に自分の出品した商品は表示されない()
+    public function test_ログイン時に自分の出品した商品は表示されない()
     {
         $response = $this->actingAs($this->user)->get('/');
 
@@ -92,8 +89,7 @@ class ItemListTest extends TestCase
         $response->assertDontSee('自分の商品');
     }
 
-    /** @test */
-    public function マイリストではいいねした商品のみが表示される()
+    public function test_マイリストではいいねした商品のみが表示される()
     {
         $response = $this->actingAs($this->user)->get('/?tab=mylist');
 
@@ -102,8 +98,7 @@ class ItemListTest extends TestCase
         $response->assertDontSee('通常商品');
     }
 
-    /** @test */
-    public function マイリストで購入済み商品にはSoldと表示される()
+    public function test_マイリストで購入済み商品にはSoldと表示される()
     {
         Like::factory()->create([
             'user_id' => $this->user->id,
@@ -116,8 +111,7 @@ class ItemListTest extends TestCase
         $response->assertSee('Sold');
     }
 
-    /** @test */
-    public function マイリストで自分の出品した商品は表示されない()
+    public function test_マイリストで自分の出品した商品は表示されない()
     {
         Like::factory()->create([
             'user_id' => $this->user->id,
@@ -130,8 +124,7 @@ class ItemListTest extends TestCase
         $response->assertDontSee('自分の商品');
     }
 
-    /** @test */
-    public function 未認証ユーザーのマイリストでは何も表示されない()
+    public function test_未認証ユーザーのマイリストでは何も表示されない()
     {
         $response = $this->get('/?tab=mylist');
 
@@ -142,8 +135,7 @@ class ItemListTest extends TestCase
         $response->assertDontSee('自分の商品');
     }
 
-    /** @test */
-    public function 商品名で部分一致検索ができる()
+    public function test_商品名で部分一致検索ができる()
     {
         // テスト用の商品を作成
         Item::factory()->create(['name' => 'テスト商品ABC']);
@@ -157,8 +149,7 @@ class ItemListTest extends TestCase
         $response->assertDontSee('サンプル商品XYZ');
     }
 
-    /** @test */
-    public function マイリストページでも検索キーワードが保持されている()
+    public function test_マイリストページでも検索キーワードが保持されている()
     {
         // いいねした商品を作成
         $item = Item::factory()->create(['name' => 'いいねした商品ABC']);
@@ -176,8 +167,7 @@ class ItemListTest extends TestCase
         $response->assertSee('value="ABC"', false); // 検索フォームに値が保持されている
     }
 
-    /** @test */
-    public function 複数選択されたカテゴリの商品が表示される()
+    public function test_複数選択されたカテゴリの商品が表示される()
     {
         // カテゴリを作成
         $category1 = Category::factory()->create(['name' => 'カテゴリ1']);
@@ -204,8 +194,7 @@ class ItemListTest extends TestCase
         $response->assertDontSee('カテゴリ2の商品');
     }
 
-    /** @test */
-    public function 商品詳細ページに必要な情報が全て表示される()
+    public function test_商品詳細ページに必要な情報が全て表示される()
     {
         // コメントを持つ商品を作成
         $user = User::factory()->create(['name' => 'コメントユーザー']);
@@ -247,8 +236,7 @@ class ItemListTest extends TestCase
         $response->assertSee('テストコメント'); // コメント内容
     }
 
-    /** @test */
-    public function 商品詳細ページで複数のカテゴリが表示される()
+    public function test_商品詳細ページで複数のカテゴリが表示される()
     {
         $item = Item::factory()->create();
         $categories = Category::factory()->count(3)->create();
