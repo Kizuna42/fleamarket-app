@@ -15,9 +15,4 @@ class Category extends Model
     {
         return $this->belongsToMany(Item::class, 'item_category');
     }
-
-    public static function getParentCategories()
-    {
-        return self::whereNull('parent_id')->get();
-    }
 }

@@ -63,4 +63,19 @@ class LoginTest extends TestCase
         $this->assertAuthenticated();
         $response->assertRedirect('/');
     }
+
+    public function test_失敗が続いた場合は一定時間ログインを制限する(): void
+    {
+        $credentials = ['email' => $this->user->email, 'password' => 'password123'];
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/login', ['password' => 'wrongpassword'] + $credentials)
+                ->assertSessionHasErrors('email');
+        }
+        $this->post('/login', $credentials)->assertSessionHasErrors('email');
+        $this->assertGuest();
+
+        $this->travel(61)->seconds();
+        $this->post('/login', $credentials)->assertRedirect('/');
+        $this->assertAuthenticatedAs($this->user);
+    }
 }

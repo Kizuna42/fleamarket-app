@@ -2,42 +2,28 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Comment;
-use App\Models\Item;
 use App\Http\Requests\CommentRequest;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
+use App\Models\Item;
 
 class CommentController extends Controller
 {
-    public function __construct()
+    public function store(CommentRequest $request, Item $item)
     {
-        $this->middleware('auth');
-    }
-
-    public function store(Request $request, Item $item)
-    {
-        $validator = validator($request->all(), [
-            'content' => 'required|string|max:255',
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'errors' => $validator->errors()
-            ], 422);
-        }
-
+        $user = $request->user();
         $comment = $item->comments()->create([
-            'user_id' => Auth::id(),
-            'content' => $request->content,
+            'user_id' => $user->id,
+            'content' => $request->validated('content'),
         ]);
+
+        if (!$request->expectsJson() && $request->input('screen') === 'item') {
+            return redirect(route('items.show', $item).'#comments');
+        }
 
         return response()->json([
             'comment' => $comment,
             'comments_count' => $item->comments()->count(),
-            'user_name' => Auth::user()->name,
-            'user_avatar' => Auth::user()->avatar ? 'avatars/' . Auth::user()->avatar : null,
+            'user_name' => $user->name,
+            'user_avatar' => $user->avatar ? 'avatars/'.basename($user->avatar) : null,
             'created_at' => $comment->created_at->format('Y/m/d H:i'),
             'content' => $comment->content,
         ]);

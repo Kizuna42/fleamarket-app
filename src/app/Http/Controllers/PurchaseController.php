@@ -2,181 +2,107 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\AddressRequest;
+use App\Http\Requests\PurchaseRequest;
 use App\Models\Item;
 use App\Models\Purchase;
 use App\Models\User;
+use App\Services\PurchaseService;
 use App\Services\StripeCheckout;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class PurchaseController extends Controller
 {
-    public function __construct()
-    {
-        $this->middleware('auth');
-    }
+    public function __construct(private PurchaseService $purchases) {}
 
-    /**
-     * 購入確認画面を表示
-     */
-    public function show(Item $item)
+    public function show(Request $request, Item $item)
     {
-        if ($item->is_sold) {
-            return redirect()->route('items.show', $item)
-                ->with('error', 'この商品は既に売却済みです。');
+        if ($error = $this->purchases->unavailable($item, $request->user())) {
+            return redirect()->route('items.show', $item)->with('error', $error);
         }
 
-        if ($item->user_id === Auth::id()) {
-            return redirect()->route('items.show', $item)
-                ->with('error', '自分の商品は購入できません。');
-        }
-
-        return view('purchases.show', compact('item'));
+        return view('purchases.show', [
+            'item' => $item,
+            'cardEnabled' => StripeCheckout::enabled(),
+            'paymentMethod' => $request->session()->get("payment_method.{$item->id}"),
+        ]);
     }
 
-    /**
-     * 支払い方法を更新する
-     */
     public function updatePayment(Request $request, Item $item)
     {
+        if ($error = $this->purchases->unavailable($item, $request->user())) {
+            return response()->json(['message' => $error], 403);
+        }
         try {
             $validated = $request->validate([
-                'payment_method' => ['required', Rule::in(array_keys(Purchase::PAYMENT_METHODS))],
+                'payment_method' => ['required', 'string', Rule::in(array_keys(Purchase::PAYMENT_METHODS))],
             ], [
                 'payment_method.required' => '支払い方法を選択してください',
                 'payment_method.in' => '無効な支払い方法です',
             ]);
-
-            // セッションに支払い方法を保存
-            $request->session()->put('payment_method', $validated['payment_method']);
-
-            return response()->json([
-                'payment_method' => $validated['payment_method']
-            ]);
         } catch (ValidationException $e) {
-            return response()->json([
-                'message' => '無効な支払い方法です',
-                'errors' => $e->errors(),
-            ], 422);
+            return response()->json(['message' => '無効な支払い方法です', 'errors' => $e->errors()], 422);
         }
+
+        $request->session()->put("payment_method.{$item->id}", $validated['payment_method']);
+
+        return response()->json($validated);
     }
 
-    /**
-     * 商品を購入（コンビニ払い）
-     *
-     * クレジットカード払いは createSession で Stripe Checkout を経由し、
-     * 決済完了後に success で購入を確定する。
-     */
-    public function store(Request $request, Item $item)
+    public function store(PurchaseRequest $request, Item $item)
     {
-        $validated = $request->validate([
-            'payment_method' => ['required', Rule::in([Purchase::PAYMENT_CONVENIENCE_STORE])],
-        ], [
-            'payment_method.required' => '支払い方法を選択してください',
-            'payment_method.in' => 'クレジットカード払いは決済画面から手続きしてください',
-        ]);
+        if ($error = $this->purchases->complete($item, $request->user())) {
+            if (!$request->expectsJson() && $request->input('screen') === 'order') {
+                return redirect()->route('items.show', $item)->with('error', $error);
+            }
 
-        $error = $this->completePurchase(auth()->user(), $item, $validated['payment_method']);
-
-        if ($error !== null) {
             return response()->json(['message' => $error], 403);
         }
 
-        return redirect()->route('purchases.success', ['item' => $item->id]);
+        return redirect()->route('purchases.success', $item);
     }
 
-    /**
-     * 商品行をロックした上で購入可否を判定し、購入を確定する。
-     * 購入できない場合はエラーメッセージを返す。
-     */
-    private function completePurchase(User $user, Item $item, string $paymentMethod, ?string $stripeSessionId = null): ?string
+    public function editAddress(Request $request, Item $item)
     {
-        // 同時リクエストによる二重購入を防ぐため、商品行をロックした上で判定・更新する
-        return DB::transaction(function () use ($item, $user, $paymentMethod, $stripeSessionId) {
-            $lockedItem = Item::whereKey($item->id)->lockForUpdate()->first();
-
-            // 同じ Checkout セッションの戻りが同時に処理された場合は、先に確定した側を正とし冪等に成功させる
-            if ($stripeSessionId !== null && Purchase::where('stripe_session_id', $stripeSessionId)->exists()) {
-                return null;
-            }
-
-            if ($lockedItem->user_id === $user->id) {
-                return '自分の出品した商品は購入できません。';
-            }
-
-            if ($lockedItem->is_sold) {
-                return 'この商品は既に売り切れです。';
-            }
-
-            Purchase::create([
-                'user_id' => $user->id,
-                'item_id' => $lockedItem->id,
-                'price' => $lockedItem->price,
-                'payment_method' => $paymentMethod,
-                'stripe_session_id' => $stripeSessionId,
-                'postal_code' => $user->postal_code,
-                'address' => $user->address,
-                'building_name' => $user->building_name,
-                'status' => 'completed'
-            ]);
-
-            // 商品を売り切れ状態に更新
-            $lockedItem->update(['is_sold' => true]);
-
-            return null;
-        });
-    }
-
-    /**
-     * 配送先住所編集フォームを表示
-     */
-    public function editAddress(Item $item)
-    {
-        $prefectures = ['北海道', '青森県', '岩手県', /* ... 他の都道府県 ... */];
-        return view('purchases.address', compact('item', 'prefectures'));
-    }
-
-    /**
-     * 配送先住所を更新
-     */
-    public function updateAddress(Request $request, Item $item)
-    {
-        $validated = $request->validate([
-            'postal_code' => 'required|digits:7',
-            'address' => 'required|string|max:255',
-            'building_name' => 'nullable|string|max:255',
-        ], [
-            'postal_code.digits' => '郵便番号は7桁の数字で入力してください。',
-            'postal_code.required' => '郵便番号は必須です。',
-            'address.required' => '住所は必須です。',
-        ]);
-
-        $user = Auth::user();
-        $user->update($validated);
-
-        if ($request->wantsJson()) {
-            return response()->json(['message' => '配送先住所を更新しました。']);
+        if ($error = $this->purchases->unavailable($item, $request->user())) {
+            return redirect()->route('items.show', $item)->with('error', $error);
         }
 
-        return redirect()->route('purchases.show', $item)
-            ->with('success', '配送先住所を更新しました。');
+        return view('purchases.address', compact('item'));
     }
 
-    /**
-     * クレジットカード払い用の Stripe Checkout セッションを作成する
-     */
-    public function createSession(Item $item, StripeCheckout $stripe)
+    public function updateAddress(AddressRequest $request, Item $item)
     {
-        if ($item->user_id === Auth::id()) {
-            return response()->json(['error' => '自分の出品した商品は購入できません。'], 403);
-        }
+        if ($error = $this->purchases->unavailable($item, $request->user())) {
+            if (!$request->expectsJson() && $request->input('screen') === 'address') {
+                return redirect()->route('items.show', $item)->with('error', $error);
+            }
 
-        if ($item->is_sold) {
-            return response()->json(['error' => 'この商品は既に売り切れです。'], 403);
+            return response()->json(['message' => $error], 403);
+        }
+        $request->user()->update($request->validated());
+
+        return $request->wantsJson()
+            ? response()->json(['message' => '配送先住所を更新しました。'])
+            : redirect()->route('purchases.show', $item)->with('success', '配送先住所を更新しました。');
+    }
+
+    public function createSession(Request $request, Item $item, StripeCheckout $stripe)
+    {
+        $buyer = $request->user();
+        if ($error = $this->purchases->unavailable($item, $buyer)) {
+            return response()->json(['error' => $error], 403);
+        }
+        if (!StripeCheckout::enabled()) {
+            return response()->json(['error' => 'カード決済のテスト環境が設定されていません。'], 503);
+        }
+        if (!$buyer->hasShippingAddress()) {
+            return response()->json(['error' => '配送先住所を登録してください。'], 422);
         }
 
         try {
@@ -185,91 +111,100 @@ class PurchaseController extends Controller
                 'line_items' => [[
                     'price_data' => [
                         'currency' => 'jpy',
-                        'product_data' => [
-                            'name' => $item->name,
-                        ],
+                        'product_data' => ['name' => $item->name],
                         'unit_amount' => $item->price,
                     ],
                     'quantity' => 1,
                 ]],
                 'mode' => 'payment',
-                'client_reference_id' => (string) Auth::id(),
+                'client_reference_id' => (string) $buyer->id,
                 'metadata' => [
                     'item_id' => (string) $item->id,
-                    'user_id' => (string) Auth::id(),
+                    'user_id' => (string) $buyer->id,
                 ],
-                // {CHECKOUT_SESSION_ID} は Stripe 側で実際のセッション ID に置き換えられる
-                'success_url' => route('purchases.success', $item) . '?session_id={CHECKOUT_SESSION_ID}',
+                'success_url' => route('purchases.success', $item).'?session_id={CHECKOUT_SESSION_ID}',
                 'cancel_url' => route('purchases.show', $item),
             ]);
 
             return response()->json(['id' => $session->id, 'url' => $session->url]);
-        } catch (\Exception $e) {
-            Log::error('Stripe session creation failed: ' . $e->getMessage());
+        } catch (Throwable $e) {
+            Log::error('Stripe session creation failed', ['exception_type' => $e::class]);
             return response()->json(['error' => '決済処理の準備中にエラーが発生しました。'], 500);
         }
     }
 
-    /**
-     * 購入完了
-     *
-     * Stripe Checkout からの戻り（session_id 付き）の場合は、決済状態を Stripe に
-     * 問い合わせて確認してから購入を確定する。
-     */
-    public function success(Request $request, Item $item, StripeCheckout $stripe)
+    public function success(Request $request, Item $item, StripeCheckout $stripe): RedirectResponse
     {
-        $sessionId = $request->query('session_id');
-
-        if (is_string($sessionId) && $sessionId !== '') {
-            $user = Auth::user();
-
-            // このセッションで既に購入が確定していれば（再読み込み等）、そのまま完了とする
-            $alreadyProcessed = Purchase::where('stripe_session_id', $sessionId)
-                ->where('user_id', $user->id)
-                ->exists();
-
-            if (!$alreadyProcessed) {
-                try {
-                    $session = $stripe->retrieveSession($sessionId);
-                } catch (\Exception $e) {
-                    Log::error('Stripe session retrieval failed: ' . $e->getMessage());
-                    return redirect()->route('purchases.show', $item)
-                        ->with('error', '決済結果の確認に失敗しました。');
-                }
-
-                $metadata = $session->metadata;
-                $isValidSession = $session->payment_status === 'paid'
-                    && $metadata !== null
-                    && (string) ($metadata['item_id'] ?? '') === (string) $item->id
-                    && (string) ($metadata['user_id'] ?? '') === (string) $user->id;
-
-                if (!$isValidSession) {
-                    return redirect()->route('purchases.show', $item)
-                        ->with('error', '決済が完了していません。');
-                }
-
-                $error = $this->completePurchase($user, $item, Purchase::PAYMENT_CREDIT_CARD, $sessionId);
-
-                if ($error !== null) {
-                    // 決済後に他の購入者（または同じ購入者の別の決済）で先に購入が確定した場合など、
-                    // このセッションの支払いで購入できないときは返金する
-                    Log::error("Paid Stripe session {$sessionId} could not be completed: {$error}");
-
-                    try {
-                        $stripe->refund((string) $session->payment_intent, $sessionId);
-                        $message = $error . ' お支払いは返金手続きを行いました。';
-                    } catch (\Exception $e) {
-                        Log::critical("Refund for Stripe session {$sessionId} failed: " . $e->getMessage());
-                        $message = $error . ' 返金処理に失敗しました。お手数ですがお問い合わせください。';
-                    }
-
-                    return redirect()->route('items.show', $item)
-                        ->with('error', $message);
-                }
+        $buyer = $request->user();
+        if ($request->query->has('session_id')) {
+            $failure = $this->confirmCard($request->query('session_id'), $item, $buyer, $stripe);
+            if ($failure) {
+                return $failure;
             }
+            $message = 'テスト決済で注文を記録しました。実際の支払いや発送はありません。';
+        } else {
+            $ordered = $buyer->purchases()->where('item_id', $item->id)
+                ->where('payment_method', Purchase::PAYMENT_CONVENIENCE_STORE)
+                ->where('status', Purchase::DEMO_ORDERED)->exists();
+            if (!$ordered) {
+                return $this->unknownOrder($item);
+            }
+            $message = 'デモ注文を受け付けました。実際の支払いや発送はありません。';
         }
 
-        return redirect()->route('items.index')
-            ->with('success', '商品の購入が完了しました。');
+        $request->session()->forget("payment_method.{$item->id}");
+
+        return redirect()->route('items.index')->with('success', $message);
+    }
+
+    private function unknownOrder(Item $item): RedirectResponse
+    {
+        return redirect()->route('items.show', $item)->with('error', 'この注文は確認できません。');
+    }
+
+    private function confirmCard(mixed $id, Item $item, User $buyer, StripeCheckout $stripe): ?RedirectResponse
+    {
+        if (!is_string($id) || !preg_match('/\Acs_test_[a-zA-Z0-9_]{1,240}\z/', $id)) {
+            return $this->unknownOrder($item);
+        }
+
+        $existing = Purchase::where('stripe_session_id', $id)->first();
+        if ($existing) {
+            return $existing->matchesCardOrder($id, $item, $buyer) ? null : $this->unknownOrder($item);
+        }
+        if (!StripeCheckout::enabled()) {
+            return $this->unknownOrder($item);
+        }
+
+        try {
+            $session = $stripe->retrieveSession($id);
+        } catch (Throwable $e) {
+            Log::error('Stripe session retrieval failed', ['exception_type' => $e::class]);
+
+            return redirect()->route('purchases.show', $item)->with('error', '決済結果の確認に失敗しました。');
+        }
+
+        if (($session->id ?? null) !== $id || ($session->payment_status ?? null) !== 'paid'
+            || ($session->mode ?? null) !== 'payment' || !filled($session->payment_intent ?? null)
+            || !is_string($session->payment_intent) || ($session->client_reference_id ?? null) !== (string) $buyer->id
+            || ($session->metadata['item_id'] ?? null) !== (string) $item->id
+            || ($session->metadata['user_id'] ?? null) !== (string) $buyer->id) {
+            return redirect()->route('purchases.show', $item)->with('error', '決済が確認できません。');
+        }
+
+        $error = $this->purchases->complete($item, $buyer, $session);
+        if (!$error) {
+            return null;
+        }
+
+        try {
+            $stripe->refund($session->payment_intent, $id);
+            $message = $error.' テスト決済の返金手続きを行いました。';
+        } catch (Throwable $e) {
+            Log::critical('Stripe refund failed', ['item' => $item->id, 'exception_type' => $e::class]);
+            $message = $error.' テスト決済の返金処理に失敗しました。';
+        }
+
+        return redirect()->route('items.show', $item)->with('error', $message);
     }
 }

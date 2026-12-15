@@ -32,8 +32,7 @@ class ShippingAddressTest extends TestCase
         ];
     }
 
-    /** @test */
-    public function 送付先住所変更画面にて登録した住所が商品購入画面に反映されている()
+    public function test_送付先住所変更画面にて登録した住所が商品購入画面に反映されている()
     {
         // 住所を登録
         $response = $this->actingAs($this->user)
@@ -52,8 +51,7 @@ class ShippingAddressTest extends TestCase
             ->assertSee($this->addressData['building_name']);
     }
 
-    /** @test */
-    public function 購入した商品に送付先住所が紐づいて登録される()
+    public function test_購入した商品に送付先住所が紐づいて登録される()
     {
         // 住所を登録
         $this->actingAs($this->user)
@@ -78,8 +76,7 @@ class ShippingAddressTest extends TestCase
         ]);
     }
 
-    /** @test */
-    public function 未認証ユーザーは住所を変更できない()
+    public function test_未認証ユーザーは住所を変更できない()
     {
         $response = $this->post("/purchase/address/{$this->item->id}", $this->addressData);
 
@@ -87,8 +84,7 @@ class ShippingAddressTest extends TestCase
             ->assertRedirect('/login');
     }
 
-    /** @test */
-    public function 不正な住所データは登録できない()
+    public function test_不正な住所データは登録できない()
     {
         $invalidData = [
             'postal_code' => '123-4567', // ハイフンあり

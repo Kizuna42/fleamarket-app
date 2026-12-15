@@ -12,8 +12,17 @@ use Stripe\StripeClient;
  */
 class StripeCheckout
 {
+    public static function enabled(): bool
+    {
+        return str_starts_with((string) config('services.stripe.secret'), 'sk_test_');
+    }
+
     private function client(): StripeClient
     {
+        if (!self::enabled() || app()->runningUnitTests()) {
+            throw new \LogicException('テスト用の決済環境が必要です。');
+        }
+
         return new StripeClient((string) config('services.stripe.secret'));
     }
 

@@ -19,7 +19,7 @@ class PurchaseTest extends TestCase
     {
         parent::setUp();
 
-        $this->buyer = User::factory()->create();
+        $this->buyer = User::factory()->create(['postal_code' => '1234567', 'address' => 'テスト町']);
         $this->seller = User::factory()->create();
         $this->item = Item::factory()->create([
             'user_id' => $this->seller->id,
@@ -28,8 +28,7 @@ class PurchaseTest extends TestCase
         ]);
     }
 
-    /** @test */
-    public function 購入するボタンを押下すると購入が完了する()
+    public function test_購入するボタンを押下すると購入が完了する()
     {
         $response = $this->actingAs($this->buyer)
             ->post("/purchase/{$this->item->id}", [
@@ -51,8 +50,7 @@ class PurchaseTest extends TestCase
         ]);
     }
 
-    /** @test */
-    public function 購入した商品は商品一覧画面にてsoldと表示される()
+    public function test_購入した商品は商品一覧画面にてsoldと表示される()
     {
         // 商品を購入
         $this->actingAs($this->buyer)
@@ -67,8 +65,7 @@ class PurchaseTest extends TestCase
             ->assertSee('Sold');
     }
 
-    /** @test */
-    public function プロフィール購入した商品一覧に追加されている()
+    public function test_プロフィール購入した商品一覧に追加されている()
     {
         // 商品を購入
         $this->actingAs($this->buyer)
@@ -84,8 +81,7 @@ class PurchaseTest extends TestCase
             ->assertSee($this->item->name);
     }
 
-    /** @test */
-    public function 未認証ユーザーは商品を購入できない()
+    public function test_未認証ユーザーは商品を購入できない()
     {
         $response = $this->post("/purchase/{$this->item->id}", [
             'payment_method' => 'convenience_store',
@@ -99,8 +95,7 @@ class PurchaseTest extends TestCase
         ]);
     }
 
-    /** @test */
-    public function 自分の出品した商品は購入できない()
+    public function test_自分の出品した商品は購入できない()
     {
         $response = $this->actingAs($this->seller)
             ->post("/purchase/{$this->item->id}", [
@@ -114,8 +109,7 @@ class PurchaseTest extends TestCase
         ]);
     }
 
-    /** @test */
-    public function 売り切れの商品は購入できない()
+    public function test_売り切れの商品は購入できない()
     {
         // 商品を売り切れ状態に変更
         $this->item->update(['is_sold' => true]);

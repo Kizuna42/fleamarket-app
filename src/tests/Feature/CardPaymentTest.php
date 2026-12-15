@@ -25,6 +25,7 @@ class CardPaymentTest extends TestCase
     public function setUp(): void
     {
         parent::setUp();
+        config(['services.stripe.secret' => 'sk_test_mock']);
 
         $this->buyer = User::factory()->create([
             'postal_code' => '1234567',
@@ -42,6 +43,10 @@ class CardPaymentTest extends TestCase
     {
         return Session::constructFrom(array_merge([
             'id' => 'cs_test_123',
+            'amount_total' => 3000,
+            'currency' => 'jpy',
+            'client_reference_id' => (string) $this->buyer->id,
+            'mode' => 'payment',
             'payment_status' => 'paid',
             'payment_intent' => 'pi_test_123',
             'metadata' => [
@@ -51,8 +56,7 @@ class CardPaymentTest extends TestCase
         ], $overrides));
     }
 
-    /** @test */
-    public function 購入画面の支払い方法の選択肢はサーバー側の定数と一致する()
+    public function test_購入画面の支払い方法の選択肢はサーバー側の定数と一致する()
     {
         $response = $this->actingAs($this->buyer)->get(route('purchases.show', $this->item));
 
@@ -64,8 +68,7 @@ class CardPaymentTest extends TestCase
         $response->assertSee(json_encode(route('purchases.create-session', $this->item)), false);
     }
 
-    /** @test */
-    public function カード払いはStripeCheckoutのセッションを作成してURLを返す()
+    public function test_カード払いはStripeCheckoutのセッションを作成してURLを返す()
     {
         $this->mock(StripeCheckout::class, function ($mock) {
             $mock->shouldReceive('createSession')
@@ -98,8 +101,7 @@ class CardPaymentTest extends TestCase
         $this->assertDatabaseMissing('purchases', ['item_id' => $this->item->id]);
     }
 
-    /** @test */
-    public function 自分の商品や売り切れの商品ではセッションを作成しない()
+    public function test_自分の商品や売り切れの商品ではセッションを作成しない()
     {
         $this->mock(StripeCheckout::class, function ($mock) {
             $mock->shouldNotReceive('createSession');
@@ -116,8 +118,7 @@ class CardPaymentTest extends TestCase
             ->assertStatus(403);
     }
 
-    /** @test */
-    public function Stripeでエラーが起きた場合は500を返す()
+    public function test_Stripeでエラーが起きた場合は500を返す()
     {
         $this->mock(StripeCheckout::class, function ($mock) {
             $mock->shouldReceive('createSession')->once()->andThrow(new \RuntimeException('network error'));
@@ -129,15 +130,13 @@ class CardPaymentTest extends TestCase
             ->assertJson(['error' => '決済処理の準備中にエラーが発生しました。']);
     }
 
-    /** @test */
-    public function 未認証ユーザーはセッションを作成できない()
+    public function test_未認証ユーザーはセッションを作成できない()
     {
         $this->post(route('purchases.create-session', $this->item))
             ->assertRedirect('/login');
     }
 
-    /** @test */
-    public function 決済完了後に戻ると購入がカード払いで確定する()
+    public function test_決済完了後に戻ると購入がカード払いで確定する()
     {
         $this->mock(StripeCheckout::class, function ($mock) {
             $mock->shouldReceive('retrieveSession')->once()->with('cs_test_123')->andReturn($this->paidSession());
@@ -164,10 +163,9 @@ class CardPaymentTest extends TestCase
         $this->assertSame(1, Purchase::where('item_id', $this->item->id)->count());
     }
 
-    /** @test */
-    public function 決済後に他の購入者が先に購入していた場合は返金して購入を確定しない()
+    public function test_決済後に他の購入者が先に購入していた場合は返金して購入を確定しない()
     {
-        $otherBuyer = User::factory()->create();
+        $otherBuyer = User::factory()->create(['postal_code' => '1234567', 'address' => 'テスト町']);
         $this->actingAs($otherBuyer)
             ->post(route('purchases.store', $this->item), [
                 'payment_method' => Purchase::PAYMENT_CONVENIENCE_STORE,
@@ -191,8 +189,7 @@ class CardPaymentTest extends TestCase
         $this->assertSame(1, Purchase::where('item_id', $this->item->id)->count());
     }
 
-    /** @test */
-    public function 同じ購入者の2つ目の決済セッションは返金する()
+    public function test_同じ購入者の2つ目の決済セッションは返金する()
     {
         $this->mock(StripeCheckout::class, function ($mock) {
             $mock->shouldReceive('retrieveSession')->once()->with('cs_test_123')->andReturn($this->paidSession());
@@ -217,8 +214,7 @@ class CardPaymentTest extends TestCase
         $this->assertDatabaseHas('purchases', ['item_id' => $this->item->id, 'stripe_session_id' => 'cs_test_123']);
     }
 
-    /** @test */
-    public function 未払いのセッションでは購入が確定しない()
+    public function test_未払いのセッションでは購入が確定しない()
     {
         $this->mock(StripeCheckout::class, function ($mock) {
             $mock->shouldReceive('retrieveSession')->once()->andReturn($this->paidSession(['payment_status' => 'unpaid']));
@@ -232,8 +228,7 @@ class CardPaymentTest extends TestCase
         $this->assertDatabaseHas('items', ['id' => $this->item->id, 'is_sold' => false]);
     }
 
-    /** @test */
-    public function 他人の決済セッションでは購入が確定しない()
+    public function test_他人の決済セッションでは購入が確定しない()
     {
         $other = User::factory()->create();
         $this->mock(StripeCheckout::class, function ($mock) use ($other) {
@@ -249,8 +244,7 @@ class CardPaymentTest extends TestCase
         $this->assertDatabaseMissing('purchases', ['item_id' => $this->item->id]);
     }
 
-    /** @test */
-    public function 別の商品の決済セッションでは購入が確定しない()
+    public function test_別の商品の決済セッションでは購入が確定しない()
     {
         $otherItem = Item::factory()->create(['user_id' => $this->seller->id]);
         $this->mock(StripeCheckout::class, function ($mock) use ($otherItem) {
@@ -266,8 +260,7 @@ class CardPaymentTest extends TestCase
         $this->assertDatabaseMissing('purchases', ['item_id' => $this->item->id]);
     }
 
-    /** @test */
-    public function カード払いを決済なしで購入確定することはできない()
+    public function test_カード払いを決済なしで購入確定することはできない()
     {
         $this->mock(StripeCheckout::class, function ($mock) {
             $mock->shouldNotReceive('createSession');
@@ -286,8 +279,7 @@ class CardPaymentTest extends TestCase
         $this->assertDatabaseHas('items', ['id' => $this->item->id, 'is_sold' => false]);
     }
 
-    /** @test */
-    public function コンビニ払いは購入ボタンで購入が確定する()
+    public function test_コンビニ払いは購入ボタンで購入が確定する()
     {
         $this->actingAs($this->buyer)
             ->post(route('purchases.store', $this->item), [
@@ -302,8 +294,7 @@ class CardPaymentTest extends TestCase
         ]);
     }
 
-    /** @test */
-    public function 支払い方法の更新はサーバー側の定数の値を受け付ける()
+    public function test_支払い方法の更新はサーバー側の定数の値を受け付ける()
     {
         foreach (array_keys(Purchase::PAYMENT_METHODS) as $method) {
             $this->actingAs($this->buyer)
@@ -316,5 +307,38 @@ class CardPaymentTest extends TestCase
         $this->actingAs($this->buyer)
             ->post(route('purchases.update-payment', $this->item), ['payment_method' => 'credit'])
             ->assertStatus(422);
+    }
+
+    public function test_決済確認中に価格が変わった場合は再取得して返金する(): void
+    {
+        $gateway = $this->mock(StripeCheckout::class);
+        $gateway->shouldReceive('retrieveSession')->once()->andReturnUsing(function () {
+            $this->item->update(['price' => 4000]);
+
+            return $this->paidSession();
+        });
+        $gateway->shouldReceive('refund')->once()->with('pi_test_123', 'cs_test_123')
+            ->andReturn(\Stripe\Refund::constructFrom(['id' => 're_test_123']));
+
+        $this->actingAs($this->buyer)
+            ->get(route('purchases.success', $this->item).'?session_id=cs_test_123')
+            ->assertRedirect(route('items.show', $this->item))
+            ->assertSessionHas('error', fn ($message) => str_contains($message, '返金手続き'));
+        $this->assertDatabaseCount('purchases', 0);
+        $this->assertDatabaseHas('items', ['id' => $this->item->id, 'price' => 4000, 'is_sold' => false]);
+    }
+
+    public function test_返金失敗を成功として知らせない(): void
+    {
+        $this->item->update(['is_sold' => true]);
+        $gateway = $this->mock(StripeCheckout::class);
+        $gateway->shouldReceive('retrieveSession')->once()->andReturn($this->paidSession());
+        $gateway->shouldReceive('refund')->once()->andThrow(new \RuntimeException('test failure'));
+
+        $this->actingAs($this->buyer)
+            ->get(route('purchases.success', $this->item).'?session_id=cs_test_123')
+            ->assertSessionMissing('success')
+            ->assertSessionHas('error', fn ($message) => str_contains($message, '返金処理に失敗'));
+        $this->assertDatabaseCount('purchases', 0);
     }
 }

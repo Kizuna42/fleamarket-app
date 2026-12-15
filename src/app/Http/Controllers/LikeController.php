@@ -4,26 +4,35 @@ namespace App\Http\Controllers;
 
 use App\Models\Item;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class LikeController extends Controller
 {
-    public function __construct()
+    public function toggle(Request $request, Item $item)
     {
-        $this->middleware('auth');
-    }
+        $state = DB::transaction(function () use ($request, $item) {
+            $locked = Item::lockForUpdate()->findOrFail($item->id);
+            $user = $request->user();
+            $liked = $locked->isLikedBy($user);
 
-    public function toggle(Item $item)
-    {
-        $user = Auth::user();
+            if ($liked) {
+                $locked->likes()->where('user_id', $user->id)->delete();
+            } else {
+                $locked->likes()->create(['user_id' => $user->id]);
+            }
 
-        // いいねの切り替え
-        $item->toggleLike($user);
+            return ['is_liked' => !$liked, 'likes_count' => $locked->likes()->count()];
+        }, 3);
 
-        // 更新後のいいね状態を返す
-        return response()->json([
-            'is_liked' => $item->isLikedBy($user),
-            'likes_count' => $item->likes()->count()
-        ]);
+        if (!$request->expectsJson() && $request->input('screen') === 'catalogue') {
+            $filters = $request->only(['search', 'tab', 'category', 'available', 'sort', 'page']);
+
+            return redirect()->route('items.index', $filters);
+        }
+        if (!$request->expectsJson() && $request->input('screen') === 'item') {
+            return redirect()->route('items.show', $item);
+        }
+
+        return response()->json($state);
     }
 }

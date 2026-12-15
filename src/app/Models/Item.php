@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -69,26 +70,25 @@ class Item extends Model
         return self::CONDITION_NAMES[$this->condition] ?? $this->condition;
     }
 
-    // いいね関連のメソッド
-    public function isLikedBy($user)
+    public function scopeForDisplay(Builder $query, ?User $viewer): void
     {
-        if ($user === null) {
+        $query->with(['user', 'categories'])->withCount('likes');
+        if ($viewer) {
+            $query->withMax([
+                'likes as liked_by_user_id' => fn ($likes) => $likes->where('user_id', $viewer->id),
+            ], 'user_id');
+        }
+    }
+
+    public function isLikedBy(?User $user): bool
+    {
+        if (!$user) {
             return false;
         }
-        return $this->likes()->where('user_id', $user->id)->exists();
-    }
-
-    public function getLikesCountAttribute()
-    {
-        return $this->likes()->count();
-    }
-
-    public function toggleLike($user)
-    {
-        if ($this->isLikedBy($user)) {
-            return $this->likes()->where('user_id', $user->id)->delete();
-        } else {
-            return $this->likes()->create(['user_id' => $user->id]);
+        if (array_key_exists('liked_by_user_id', $this->attributes) && $user->is(auth()->user())) {
+            return (int) $this->liked_by_user_id === $user->id;
         }
+
+        return $this->likes()->where('user_id', $user->id)->exists();
     }
 }

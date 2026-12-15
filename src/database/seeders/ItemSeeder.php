@@ -6,6 +6,8 @@ use App\Models\Item;
 use App\Models\User;
 use App\Models\Category;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 class ItemSeeder extends Seeder
 {
@@ -14,7 +16,10 @@ class ItemSeeder extends Seeder
      */
     public function run(): void
     {
-        $user = User::first() ?? User::factory()->create();
+        $user = User::firstOrCreate(['email' => 'catalog@example.invalid'], [
+            'name' => 'サンプル出品者',
+            'password' => Hash::make(Str::random(48)),
+        ]);
 
         // カテゴリーを取得
         $fashion = Category::where('name', 'ファッション')->first();
@@ -122,9 +127,10 @@ class ItemSeeder extends Seeder
             $categories = $itemData['categories'];
             unset($itemData['categories']);
 
-            $item = Item::create([
+            $item = Item::firstOrCreate([
                 'user_id' => $user->id,
                 'name' => $itemData['name'],
+            ], [
                 'brand_name' => $itemData['brand_name'],
                 'description' => $itemData['description'],
                 'price' => $itemData['price'],
@@ -134,7 +140,7 @@ class ItemSeeder extends Seeder
             ]);
 
             // カテゴリーを関連付け
-            $item->categories()->attach($categories);
+            $item->categories()->syncWithoutDetaching($categories);
         }
     }
 }

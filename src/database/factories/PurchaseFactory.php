@@ -14,7 +14,7 @@ class PurchaseFactory extends Factory
             'user_id' => User::factory(),
             'item_id' => Item::factory(),
             'price' => $this->faker->numberBetween(100, 10000),
-            'payment_method' => $this->faker->randomElement(['credit_card', 'bank_transfer']),
+            'payment_method' => $this->faker->randomElement(array_keys(\App\Models\Purchase::PAYMENT_METHODS)),
             'postal_code' => $this->faker->postcode,
             'address' => $this->faker->address,
             'building_name' => $this->faker->optional()->secondaryAddress,

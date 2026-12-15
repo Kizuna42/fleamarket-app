@@ -9,6 +9,9 @@ class Purchase extends Model
 {
     use HasFactory;
 
+    public const DEMO_ORDERED = 'demo_ordered';
+    public const COMPLETED = 'completed';
+
     // 支払い方法（フロント・サーバー共通の値）
     public const PAYMENT_CONVENIENCE_STORE = 'convenience_store';
     public const PAYMENT_CREDIT_CARD = 'credit_card';
@@ -26,17 +29,16 @@ class Purchase extends Model
         'payment_method',
         'stripe_session_id',
         'postal_code',
-        'prefecture',
-        'city',
         'address',
         'building_name',
-        'tracking_number',
     ];
 
-    protected $casts = [
-        'shipped_at' => 'datetime',
-        'delivered_at' => 'datetime',
-    ];
+    public function matchesCardOrder(string $sessionId, Item $item, User $buyer): bool
+    {
+        return $this->stripe_session_id === $sessionId && $this->item_id === $item->id
+            && $this->user_id === $buyer->id && $this->status === self::COMPLETED
+            && $this->payment_method === self::PAYMENT_CREDIT_CARD;
+    }
 
     // 購入者
     public function user()
@@ -58,26 +60,5 @@ class Purchase extends Model
             $this->postal_code,
             $this->address
         );
-    }
-
-    // 取引状態を確認するためのスコープ
-    public function scopePending($query)
-    {
-        return $query->where('status', 'pending');
-    }
-
-    public function scopeShipped($query)
-    {
-        return $query->where('status', 'shipped');
-    }
-
-    public function scopeDelivered($query)
-    {
-        return $query->where('status', 'delivered');
-    }
-
-    public function scopeCanceled($query)
-    {
-        return $query->where('status', 'canceled');
     }
 }

@@ -29,8 +29,7 @@ class ItemCreateTest extends TestCase
         $this->categories = Category::factory()->count(3)->create();
     }
 
-    /** @test */
-    public function 商品出品画面で必要な情報が保存できる()
+    public function test_商品出品画面で必要な情報が保存できる()
     {
         $image = UploadedFile::fake()->image('test.jpg');
 
@@ -72,8 +71,7 @@ class ItemCreateTest extends TestCase
         Storage::disk('public')->assertExists($imagePath);
     }
 
-    /** @test */
-    public function 必須項目が未入力の場合はエラーになる()
+    public function test_必須項目が未入力の場合はエラーになる()
     {
         $response = $this->actingAs($this->user)
             ->post('/sell', [
@@ -88,8 +86,7 @@ class ItemCreateTest extends TestCase
             ->assertSessionHasErrors(['name', 'description', 'price', 'condition', 'categories', 'image']);
     }
 
-    /** @test */
-    public function 未認証ユーザーは商品を出品できない()
+    public function test_未認証ユーザーは商品を出品できない()
     {
         $response = $this->post('/sell', [
             'name' => 'テスト商品',

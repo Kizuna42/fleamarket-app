@@ -8,64 +8,59 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   phpunit:
+    name: PHP 8.4 and MySQL 8.4
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: src
 
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.4@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
         env:
-          MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: laravel_db
-          MYSQL_USER: laravel_user
-          MYSQL_PASSWORD: laravel_pass
+          MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+          MYSQL_DATABASE: market_test
+          MYSQL_USER: market
+          MYSQL_PASSWORD: market-local-test
         ports:
           - 3306:3306
         options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1"
-          --health-interval=10s
+          --health-cmd="mysql -h 127.0.0.1 -u market -pmarket-local-test market_test -e 'SELECT 1'"
+          --health-interval=5s
           --health-timeout=5s
-          --health-retries=5
+          --health-retries=20
 
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          php-version: '7.4'
-          extensions: mbstring, pdo_mysql, gd, zip
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          extensions: mbstring, pdo_mysql, pdo_sqlite, gd, zip
           coverage: none
-
-      - name: Get Composer cache directory
-        id: composer-cache
-        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Composer packages
-        uses: actions/cache@v4
-        with:
-          path: ${{ steps.composer-cache.outputs.dir }}
-          key: ${{ runner.os }}-php7.4-composer-${{ hashFiles('src/composer.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-php7.4-composer-
-
-      - name: Install dependencies
-        run: composer install --no-interaction --prefer-dist --no-progress
-
-      - name: Prepare environment
+      - name: Verify dependencies
         run: |
-          cp .env.example .env
-          php artisan key:generate
-
-      - name: Run tests
+          composer validate --strict
+          composer install --no-interaction --prefer-dist --no-progress
+          composer audit
+      - name: SQLite tests
+        run: vendor/bin/phpunit
+      - name: MySQL tests and competing orders
         env:
+          APP_ENV: testing
           DB_CONNECTION: mysql
           DB_HOST: 127.0.0.1
-          DB_PORT: 3306
-          DB_DATABASE: laravel_db
-          DB_USERNAME: laravel_user
-          DB_PASSWORD: laravel_pass
-        run: php artisan test
+          DB_DATABASE: market_test
+          DB_USERNAME: market
+          DB_PASSWORD: market-local-test
+        run: |
+          vendor/bin/phpunit
+          php tests/mysql-purchase-race.php
