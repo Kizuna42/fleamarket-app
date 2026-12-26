@@ -1,5 +1,5 @@
-@props(['item', 'compact' => false, 'filters' => []])
-@php($liked = $item->isLikedBy(auth()->user()))
+@props(['item', 'compact' => false, 'filters' => [], 'liked' => null])
+@php($liked ??= $item->isLikedBy(auth()->user()))
 @auth
     <form class="favorite {{ $compact ? 'compact' : '' }}" action="{{ route('items.like.toggle', ['item' => $item] + $filters) }}" method="post" data-like>
         @csrf

@@ -36,6 +36,35 @@ class StorefrontTest extends TestCase
         $this->assertFalse($card->relationLoaded('categories'));
     }
 
+    public function test_detail_shares_the_like_query_for_total_and_viewer_state(): void
+    {
+        $other = User::factory()->create();
+        $viewer = User::factory()->create();
+        $item = Item::factory()->create();
+        $item->likes()->create(['user_id' => $other->id]);
+        $url = route('items.show', $item);
+
+        $this->get($url)->assertOk()->assertSee('いいね 1');
+        $this->actingAs($viewer);
+        foreach ([false, true] as $liked) {
+            if ($liked) {
+                $item->likes()->create(['user_id' => $viewer->id]);
+            }
+            $db = $item->getConnection();
+            $db->flushQueryLog();
+            $db->enableQueryLog();
+            try {
+                $response = $this->get($url)->assertOk();
+            } finally {
+                $db->disableQueryLog();
+            }
+            $response->assertSee('aria-pressed="'.($liked ? 'true' : 'false').'"', false)
+                ->assertSee('<span data-count>'.($liked ? 2 : 1).'</span>', false);
+            $queries = collect($db->getQueryLog())->filter(fn ($query) => str_contains($query['query'], 'likes'));
+            $this->assertCount(1, $queries);
+        }
+    }
+
     public function test_detail_loads_only_display_attributes_for_seller_and_commenter(): void
     {
         $seller = User::factory()->create(['name' => '出品者', 'avatar' => null]);

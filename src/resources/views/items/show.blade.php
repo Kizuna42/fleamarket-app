@@ -14,7 +14,7 @@
             <h1>{{ $item->name }}</h1>
             <p class="price">¥{{ number_format($item->price) }}<small>（税込）</small></p>
             <div class="social">
-                <x-favorite :item="$item"/>
+                <x-favorite :item="$item" :liked="(bool) ($item->my_likes_count ?? false)"/>
                 <a href="#comments"><x-icon name="message"/>コメント {{ $commentsCount }}</a>
             </div>
             @if($item->is_sold)

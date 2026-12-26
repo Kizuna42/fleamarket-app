@@ -65,7 +65,11 @@ class ItemController extends Controller
 
     public function show(Item $item)
     {
-        $item->load(['user:id,name,avatar', 'categories', 'comments.user:id,name,avatar'])->loadCount('likes');
+        $counts = ['likes'];
+        if ($viewer = auth()->user()) {
+            $counts['likes as my_likes_count'] = fn ($likes) => $likes->where('user_id', $viewer->id);
+        }
+        $item->load(['user:id,name,avatar', 'categories', 'comments.user:id,name,avatar'])->loadCount($counts);
 
         return view('items.show', [
             'item' => $item,
