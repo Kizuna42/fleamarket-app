@@ -72,7 +72,7 @@ class Item extends Model
 
     public function scopeForDisplay(Builder $query, ?User $viewer): void
     {
-        $query->with(['user', 'categories'])->withCount('likes');
+        $query->withCount('likes');
         if ($viewer) {
             $query->withMax([
                 'likes as liked_by_user_id' => fn ($likes) => $likes->where('user_id', $viewer->id),
